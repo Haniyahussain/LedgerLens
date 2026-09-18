@@ -7,7 +7,7 @@
 - uv package manager
 
 ### 1. Clone the repo
-git clone https://github.com/yourusername/LedgerLens.git
+git clone https://github.com/Haniyahussain/LedgerLens.git
 cd LedgerLens
 
 ### 2. Add your data folders (not in git)
