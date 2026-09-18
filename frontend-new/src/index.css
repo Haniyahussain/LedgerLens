@@ -1,0 +1,192 @@
+@import "tailwindcss";
+@import "shadcn/tailwind.css";
+@import "tw-animate-css";
+@import "@fontsource-variable/geist";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --font-heading: var(--font-sans);
+  --font-sans: 'Geist Variable', sans-serif;
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --radius: 0.625rem;
+
+  --background: #050505;
+  --foreground: #f7fdf2;
+
+  --card: #0d0f0c;
+  --card-foreground: #f7fdf2;
+
+  --popover: #0d0f0c;
+  --popover-foreground: #f7fdf2;
+
+  --primary: #76b900;
+  --primary-foreground: #071100;
+
+  --secondary: #151a12;
+  --secondary-foreground: #f7fdf2;
+
+  --muted: #11140f;
+  --muted-foreground: #99a392;
+
+  --accent: #00ff41;
+  --accent-foreground: #001805;
+
+  --destructive: #ff5c5c;
+  --border: #25321d;
+  --input: #1b2216;
+  --ring: #76b900;
+
+  --sidebar: #090b08;
+  --sidebar-foreground: #f7fdf2;
+  --sidebar-primary: #76b900;
+  --sidebar-primary-foreground: #071100;
+  --sidebar-accent: #141b10;
+  --sidebar-accent-foreground: #f7fdf2;
+  --sidebar-border: #25321d;
+  --sidebar-ring: #76b900;
+  --chart-1: #76b900;
+  --chart-2: #00ff41;
+  --chart-3: #a5e853;
+  --chart-4: #4d7f00;
+  --chart-5: #d7ff9f;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+    color-scheme: dark;
+    font-family: "Geist Variable", Inter, system-ui, sans-serif;
+    background:
+      linear-gradient(180deg, rgb(8 14 5 / 0.95), transparent 24rem),
+      linear-gradient(135deg, rgb(118 185 0 / 0.08), transparent 32rem),
+      var(--background);
+  }
+  html {
+    @apply font-sans;
+  }
+}
+
+.neon-glow {
+  box-shadow:
+    0 0 18px rgb(118 185 0 / 0.4),
+    0 0 42px rgb(0 255 65 / 0.15);
+}
+
+.nvidia-panel {
+  background:
+    linear-gradient(180deg, rgb(17 22 13 / 0.92), rgb(7 9 6 / 0.96)),
+    var(--card);
+  border-color: rgb(118 185 0 / 0.24);
+  box-shadow:
+    0 18px 70px rgb(0 0 0 / 0.55),
+    0 0 0 1px rgb(0 255 65 / 0.04);
+}
+
+.nvidia-grid {
+  background-image:
+    linear-gradient(rgb(118 185 0 / 0.08) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(118 185 0 / 0.08) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(circle at center, black, transparent 70%);
+}
+
+.message-enter {
+  animation: fade-slide-in 0.25s ease-out;
+}
+
+@keyframes fade-slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.dark {
+  --background: #050505;
+  --foreground: #f7fdf2;
+  --card: #0d0f0c;
+  --card-foreground: #f7fdf2;
+  --popover: #0d0f0c;
+  --popover-foreground: #f7fdf2;
+  --primary: #76b900;
+  --primary-foreground: #071100;
+  --secondary: #151a12;
+  --secondary-foreground: #f7fdf2;
+  --muted: #11140f;
+  --muted-foreground: #99a392;
+  --accent: #00ff41;
+  --accent-foreground: #001805;
+  --destructive: #ff5c5c;
+  --border: #25321d;
+  --input: #1b2216;
+  --ring: #76b900;
+  --chart-1: #76b900;
+  --chart-2: #00ff41;
+  --chart-3: #a5e853;
+  --chart-4: #4d7f00;
+  --chart-5: #d7ff9f;
+  --sidebar: #090b08;
+  --sidebar-foreground: #f7fdf2;
+  --sidebar-primary: #76b900;
+  --sidebar-primary-foreground: #071100;
+  --sidebar-accent: #141b10;
+  --sidebar-accent-foreground: #f7fdf2;
+  --sidebar-border: #25321d;
+  --sidebar-ring: #76b900;
+}

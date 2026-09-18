@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+*.egg-info/
+.eggs/
+
+# Virtual environments
+.venv
+
+# Environment
+.env
+
+# Data folders — too large for GitHub
+backend/app/rag/NVIDIA_REPORTS/
+backend/app/rag/NVIDIA_HIGHLIGHTED/
+NVIDIA_CHUNKS/
+NVIDIA_OUTPUTS/
+NVIDIA_IMAGES/
+NVIDIA_DOCLING_CACHE/
+qdrant_storage/
+
+# Node
+frontend-new/node_modules/
+frontend-new/dist/
+
+# Models cache
+.cache/
+*.pkl
+
+# OS
+.DS_Store
+Thumbs.db
