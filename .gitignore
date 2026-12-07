@@ -32,3 +32,13 @@ frontend-new/dist/
 # OS
 .DS_Store
 Thumbs.db
+
+# Demo video production (the small copy used in the README is in docs/)
+demo_video/
+/CLAUDE.md
+/MOTION.md
+/brand.md
+
+# Local leftovers
+.qdrant-initialized
+/10

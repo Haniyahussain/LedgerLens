@@ -2,8 +2,8 @@ import os
 import json
 import re
 import io
-import threading
-import http.server
+import time
+import uuid
 import tempfile
 from pathlib import Path
 from typing import TypedDict, Literal
@@ -11,6 +11,9 @@ from dotenv import load_dotenv
 
 import fitz  # pymupdf
 from groq import Groq
+from google.genai import types as genai_types
+from app import rag_clients
+from app.rag_clients import GROQ_MODEL, ANSWER_MODEL, ANSWER_FALLBACK_MODEL
 from FlagEmbedding import BGEM3FlagModel, FlagReranker
 from qdrant_client import QdrantClient
 from qdrant_client.models import (
@@ -25,13 +28,14 @@ load_dotenv()
 
 COLLECTION_NAME = "nvidia_reports"
 QDRANT_URL      = os.environ.get("QDRANT_URL", "http://localhost:6333")
+QDRANT_API_KEY  = os.environ.get("QDRANT_API_KEY") or None
 GROQ_API_KEY    = os.environ.get("GROQ_API_KEY")
 TOP_K           = 25       # retrieve more, reranker will trim
 RERANK_TOP_K    = 15       # final chunks after reranking
 BASE_DIR        = os.path.dirname(os.path.abspath(__file__))
 PDF_FOLDER      = os.path.join(BASE_DIR, "NVIDIA_REPORTS")
 HIGHLIGHTED_DIR = os.path.join(BASE_DIR, "NVIDIA_HIGHLIGHTED")
-HTTP_PORT       = 8765
+PDF_MAX_AGE_SEC = 7 * 24 * 3600   # highlighted PDFs older than 7 days are deleted
 
 os.makedirs(HIGHLIGHTED_DIR, exist_ok=True)
 
@@ -49,21 +53,17 @@ class RAGState(TypedDict):
     answer:           str
     sources:          list[dict]
 
-# ── simple HTTP server for highlighted PDFs ───────────────────────────────────
+# ── highlighted PDF cleanup (files are served by FastAPI at /pdf, see main.py) ─
 
-class _SilentHandler(http.server.SimpleHTTPRequestHandler):
-    def log_message(self, *args):
-        pass
-    def translate_path(self, path):
-        # serve only from HIGHLIGHTED_DIR
-        rel = path.lstrip("/")
-        return os.path.join(os.path.abspath(HIGHLIGHTED_DIR), rel)
-
-def start_pdf_server():
-    server = http.server.HTTPServer(("localhost", HTTP_PORT), _SilentHandler)
-    t = threading.Thread(target=server.serve_forever, daemon=True)
-    t.start()
-    print(f"  [pdf-server] serving highlighted PDFs at http://localhost:{HTTP_PORT}/")
+def cleanup_old_highlighted_pdfs():
+    cutoff = time.time() - PDF_MAX_AGE_SEC
+    for name in os.listdir(HIGHLIGHTED_DIR):
+        path = os.path.join(HIGHLIGHTED_DIR, name)
+        try:
+            if name.endswith(".pdf") and os.path.getmtime(path) < cutoff:
+                os.remove(path)
+        except OSError:
+            pass  # file in use or already gone — try again next time
 
 # ── query classifier ──────────────────────────────────────────────────────────
 
@@ -148,7 +148,7 @@ def classify_query_llm(query: str, groq_client: Groq) -> tuple[str, list[int]]:
     """LLM-based classifier — only called for ambiguous queries."""
     try:
         response = groq_client.chat.completions.create(
-            model="meta-llama/llama-4-maverick-17b-128e-instruct",
+            model=GROQ_MODEL,
             messages=[{"role": "user", "content": CLASSIFIER_PROMPT.format(query=query)}],
             temperature=0.0,
             max_completion_tokens=60,
@@ -239,7 +239,7 @@ def init_clients():
     groq_client = Groq(api_key=GROQ_API_KEY)
 
     print("Connecting to Qdrant...")
-    qdrant_client = QdrantClient(url=QDRANT_URL)
+    qdrant_client = QdrantClient(url=QDRANT_URL, api_key=QDRANT_API_KEY)
 
     print("Loading BAAI/bge-m3 model...")
     embed_model = BGEM3FlagModel("BAAI/bge-m3", use_fp16=True, device="cpu")
@@ -383,8 +383,9 @@ def highlight_chunks_in_pdf(chunks: list[dict]) -> str | None:
         merged_pdf.close()
         return None
 
-    # save to HIGHLIGHTED_DIR
-    out_filename = f"highlighted_{os.getpid()}.pdf"
+    # save to HIGHLIGHTED_DIR — unique name per answer so older links keep their own highlights
+    cleanup_old_highlighted_pdfs()
+    out_filename = f"highlighted_{uuid.uuid4().hex}.pdf"
     out_path     = os.path.join(HIGHLIGHTED_DIR, out_filename)
     merged_pdf.save(out_path)
     merged_pdf.close()
@@ -419,7 +420,7 @@ Question: {state['query']}
 Hypothetical answer paragraph:"""
 
         response = groq_client.chat.completions.create(
-            model="meta-llama/llama-4-maverick-17b-128e-instruct",
+            model=GROQ_MODEL,
             messages=[{"role": "user", "content": prompt}],
             temperature=0.3,
             max_completion_tokens=256,
@@ -514,7 +515,8 @@ def make_visual_grounding_node():
         filename = highlight_chunks_in_pdf(chunks)
 
         if filename:
-            pdf_link = f"http://localhost:{HTTP_PORT}/{filename}"
+            # relative link: the frontend proxies /api/* to the backend (Vite locally, Vercel when deployed)
+            pdf_link = f"/api/pdf/{filename}"
             print(f"  [visual_grounding_node] PDF link: {pdf_link}")
         else:
             pdf_link = ""
@@ -524,12 +526,29 @@ def make_visual_grounding_node():
     return visual_grounding_node
 
 
-def make_generate_node(groq_client: Groq):
-    def generate_node(state: RAGState) -> dict:
-        print("  [generate_node] generating answer...")
-        chunks      = state["reranked_chunks"]
-        ltm_context = state.get("ltm_context", "")
+# matches "Sources: [Source 1], ..." lines and inline "[Source 3]" / "[Source 1, Source 2]"
+SOURCES_LINE  = re.compile(r"(?im)^\W*sources?\W*:.*$")
+INLINE_SOURCE = re.compile(r"\s*\[(?:source\s*\d+[\s,;]*)+\]", re.IGNORECASE)
 
+def strip_source_citations(answer: str) -> str:
+    """Remove chunk citations — their numbers don't match the highlighted PDF."""
+    answer = SOURCES_LINE.sub("", answer)
+    answer = INLINE_SOURCE.sub("", answer)
+    return re.sub(r"\n{3,}", "\n\n", answer).strip()
+
+
+# Groq free tier rejects requests over ~7000 input tokens/minute; the fallback prompt is
+# kept under this estimate (≈4 chars per token for these reports, 3.5 used for margin)
+GROQ_FALLBACK_TOKEN_BUDGET = 5500
+BUSY_MESSAGE = ("The AI service is busy right now, so I couldn't generate an answer. "
+                "Please try again in a minute.")
+
+def estimate_tokens(text: str) -> int:
+    return int(len(text) / 3.5)
+
+
+def make_generate_node(groq_client: Groq):
+    def build_prompt(chunks: list[dict], query: str, ltm_context: str) -> str:
         context_parts = []
         for i, chunk in enumerate(chunks):
             headings = chunk.get("headings") or []
@@ -542,27 +561,76 @@ def make_generate_node(groq_client: Groq):
         # inject LTM into system prompt if available
         user_profile = f"\n{ltm_context}\n" if ltm_context else ""
 
-        prompt = f"""You are a financial analyst assistant specializing in 
+        return f"""You are a financial analyst assistant specializing in 
 NVIDIA annual reports.{user_profile}
 Answer the question using ONLY the provided context chunks.
 Be concise, structured, and precise with numbers.
 If the context does not contain enough information, say so clearly.
+Do not mention, cite, or list sources (e.g. [Source 1]) in your answer.
 
 Context:
 {context}
 
-Question: {state['query']}
+Question: {query}
 
 Answer:"""
 
+    def ask_gemini(model: str, prompt: str) -> str | None:
+        response = rag_clients.gemini_client.models.generate_content(
+            model=model,
+            contents=prompt,
+            config=genai_types.GenerateContentConfig(
+                temperature=0.1,
+                max_output_tokens=1024,
+                # no thinking, so the whole token limit goes to the answer
+                thinking_config=genai_types.ThinkingConfig(thinking_budget=0),
+            ),
+        )
+        return (response.text or "").strip() or None
+
+    def ask_groq(chunks: list[dict], query: str, ltm_context: str) -> str:
+        # emergency path only: keep the best-ranked chunks that fit Groq's free-tier limit
+        kept = list(chunks)
+        prompt = build_prompt(kept, query, ltm_context)
+        while len(kept) > 1 and estimate_tokens(prompt) > GROQ_FALLBACK_TOKEN_BUDGET:
+            kept.pop()  # drop the lowest-ranked chunk
+            prompt = build_prompt(kept, query, ltm_context)
+        if len(kept) < len(chunks):
+            print(f"  [generate_node] Groq fallback using top {len(kept)}/{len(chunks)} chunks "
+                  f"(~{estimate_tokens(prompt)} tokens)")
         response = groq_client.chat.completions.create(
-            model="meta-llama/llama-4-maverick-17b-128e-instruct",
+            model=GROQ_MODEL,
             messages=[{"role": "user", "content": prompt}],
             temperature=0.1,
             max_completion_tokens=1024,
         )
-        answer = response.choices[0].message.content.strip()
-        return {"answer": answer}
+        return response.choices[0].message.content.strip()
+
+    def generate_node(state: RAGState) -> dict:
+        print("  [generate_node] generating answer...")
+        chunks      = state["reranked_chunks"]
+        ltm_context = state.get("ltm_context", "")
+        query       = state["query"]
+        prompt      = build_prompt(chunks, query, ltm_context)
+
+        # 1) Gemini models in order, all 15 chunks (each call retries 503/429 itself)
+        if rag_clients.gemini_client is not None:
+            for model in (ANSWER_MODEL, ANSWER_FALLBACK_MODEL):
+                try:
+                    answer = ask_gemini(model, prompt)
+                    if answer:
+                        return {"answer": strip_source_citations(answer)}
+                except Exception as e:
+                    print(f"  [generate_node] Gemini {model} failed: {str(e)[:150]}")
+
+        # 2) Groq with as many top chunks as fit
+        try:
+            return {"answer": strip_source_citations(ask_groq(chunks, query, ltm_context))}
+        except Exception as e:
+            print(f"  [generate_node] Groq fallback failed: {str(e)[:150]}")
+
+        # 3) everything is down or rate-limited — tell the user instead of crashing
+        return {"answer": BUSY_MESSAGE}
 
     return generate_node
 
@@ -671,7 +739,6 @@ def run_chatbot(rag_graph):
 # ── entry point ───────────────────────────────────────────────────────────────
 
 # if __name__ == "__main__":
-#     start_pdf_server()
 #     groq_client, qdrant_client, embed_model, reranker = init_clients()
 #     rag_graph = build_rag_graph(groq_client, qdrant_client, embed_model, reranker)
 #     run_chatbot(rag_graph)

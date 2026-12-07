@@ -143,6 +143,10 @@ def send_message(
             )
             print("  [stm] follow-up query — injecting STM context")
 
+        # release the DB connection while the long RAG pipeline runs;
+        # Neon drops idle connections, and pool_pre_ping gives us a fresh one when saving
+        db.commit()
+
         # ── invoke RAG pipeline ───────────────────────────────────────────────
         result = rag_clients.rag_graph.invoke({
             "query":            query_for_rag,

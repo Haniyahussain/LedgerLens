@@ -1,3 +1,4 @@
+import os
 from fastapi import APIRouter, Depends, HTTPException, status, Response
 from sqlalchemy.orm import Session
 from jose import JWTError
@@ -16,6 +17,9 @@ from app.auth.utils import (
 )
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+
+# HTTPS-only refresh cookie — "true" when deployed; keep "false" for http://localhost
+COOKIE_SECURE = os.environ.get("COOKIE_SECURE", "false").lower() == "true"
 
 
 @router.post("/register", response_model=UserResponse, status_code=201)
@@ -61,7 +65,7 @@ def login(
         key="refresh_token",
         value=refresh_token,
         httponly=True,       # JS cannot read this
-        secure=False,        # set True in production with HTTPS
+        secure=COOKIE_SECURE,
         samesite="lax",
         max_age=60 * 60 * 24 * 7,   # 7 days
     )
@@ -110,7 +114,7 @@ def refresh_token(
         key="refresh_token",
         value=new_refresh,
         httponly=True,
-        secure=False,
+        secure=COOKIE_SECURE,
         samesite="lax",
         max_age=60 * 60 * 24 * 7,
     )

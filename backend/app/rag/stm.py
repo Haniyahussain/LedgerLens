@@ -1,6 +1,7 @@
 import json
 import os
 import redis
+from app.rag_clients import GROQ_MODEL
 from sqlalchemy.orm import Session as DBSession
 from app.models import Message
 from sqlalchemy import asc
@@ -156,7 +157,7 @@ Reply with ONLY one word: STANDALONE or FOLLOWUP"""
 
     try:
         response = groq_client.chat.completions.create(
-            model="meta-llama/llama-4-scout-17b-16e-instruct",
+            model=GROQ_MODEL,
             messages=[{"role": "user", "content": prompt}],
             temperature=0.0,
             max_completion_tokens=5,

@@ -1,4 +1,5 @@
 from groq import Groq
+from app.rag_clients import GROQ_MODEL
 
 
 INTENT_SYSTEM_PROMPT = """You are a query intent classifier for a financial RAG system.
@@ -34,7 +35,7 @@ Classification:"""
 
     try:
         response = groq_client.chat.completions.create(
-            model="meta-llama/llama-4-maverick-17b-128e-instruct",
+            model=GROQ_MODEL,
             messages=[
                 {"role": "system", "content": INTENT_SYSTEM_PROMPT},
                 {"role": "user",   "content": prompt},

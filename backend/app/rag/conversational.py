@@ -1,4 +1,5 @@
 from groq import Groq
+from app.rag_clients import GROQ_MODEL
 
 def answer_conversationally(
     groq_client: Groq,
@@ -26,7 +27,7 @@ Assistant:"""
 
     try:
         response = groq_client.chat.completions.create(
-            model="meta-llama/llama-4-maverick-17b-128e-instruct",
+            model=GROQ_MODEL,
             messages=[{"role": "user", "content": prompt}],
             temperature=0.2,
             max_completion_tokens=512,

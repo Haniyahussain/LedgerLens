@@ -74,7 +74,7 @@ NVIDIA financial RAG system:
 Summarize this user's research patterns and preferences:"""
 
         response = rag_clients.groq_client.chat.completions.create(
-            model="meta-llama/llama-4-maverick-17b-128e-instruct",
+            model=rag_clients.GROQ_MODEL,
             messages=[
                 {"role": "system", "content": LTM_SYSTEM_PROMPT},
                 {"role": "user",   "content": prompt},
